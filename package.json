@@ -1,0 +1,38 @@
+{
+  "name": "bookshelf-api-tests",
+  "version": "0.1.0",
+  "description": "A book inventory API and testing platform",
+  "main": "dist/index.js",
+  "directories": {
+    "doc": "docs",
+    "test": "tests"
+  },
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "dev": "ts-node src/index.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/essbex/bookshelf-api-tests.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/essbex/bookshelf-api-tests/issues"
+  },
+  "homepage": "https://github.com/essbex/bookshelf-api-tests#readme",
+  "dependencies": {
+    "dotenv": "^17.3.1",
+    "express": "^5.2.1"
+  },
+  "devDependencies": {
+    "@types/dotenv": "^6.1.1",
+    "@types/express": "^5.0.6",
+    "@types/node": "^25.5.0",
+    "nodemon": "^3.1.14",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.9.3"
+  }
+}
