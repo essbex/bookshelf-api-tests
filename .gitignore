@@ -137,3 +137,19 @@ dist
 # Vite logs files
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
+
+# The Node template GitHub generated covers `node_modules/` and most things, but 
+# add these lines at the bottom to cover TypeScript compilation output and test artifacts:
+# Compiled output
+dist/
+
+# Test reports
+results/
+*.xml
+*.html
+
+# Environment files with secrets
+tests/postman/env.cloud.json
+
+# Docker volumes
+pgdata/
