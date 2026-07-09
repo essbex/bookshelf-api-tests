@@ -1,152 +1,131 @@
 import { Router, Request, Response } from 'express';
+import pool from '../db';
 
 import {
-    Author,
     CreateAuthorRequest,
     UpdateAuthorRequest,
-    ApiError
 } from '../types';
 
 export const authorRouter = Router();
 
-// In-Memory Data Store - will be replaced with Postgres soon
-
-let authors: Author[] = [
-    {
-        id: 1,
-        name: "Le Guin, Ursula K.",
-        bio: "American author known for The Left Hand of Darkness.",
-        created_at: "2026-03-19T00:00:00Z"
-    },
-    {
-        id: 2,
-        name: "Melville, Herman",
-        bio: "American author known for Moby Dick.",
-        created_at: "2026-03-19T00:00:00Z"
-    },
-    {
-        id: 3,
-        name: "Asimov, Isaac",
-        bio: "American author and professor of biochemistry, known for Foundation",
-        created_at: "2026-03-19T00:00:00Z"
-    }
-];
-
-let nextId = 4;
-
 // GET /api/v1/authors - list all authors
-authorRouter.get('/', (req: Request, res: Response) => {
-    res.status(200).json({
-        data: authors,
-        count: authors.length
-    });
+authorRouter.get('/', async (req: Request, res: Response) => {
+    try {
+        const result = await pool.query(
+            'SELECT * FROM authors ORDER BY id'
+        );
+        res.status(200).json({
+            data: result.rows,
+            count: result.rows.length
+        });
+    } catch (err) {
+        console.error('Error fetching authors:', err);
+        res.status(500).json({ message: 'Internal Server Error', code: 500 });
+    }
 });
 
 // GET /api/v1/authors/:id - get a single author
-authorRouter.get('/:id', (req: Request <{ id: string}>, res: Response) => {
-    const id = parseInt(req.params.id)
+authorRouter.get('/:id', async (req: Request<{ id: string }>, res: Response) => {
+    try {
+        const id = parseInt(req.params.id);
 
-    if (isNaN(id)) {
-        const error: ApiError = {
-            message: "Invalid author ID - must be a number",
-            code: 400
-        };
-        return res.status(400).json(error);
+        if (isNaN(id)) {
+            return res.status(400).json({
+                message: 'Invalid Author ID - must be a number',
+                code: 400
+            });
+        }
+
+        const result = await pool.query(
+            'SELECT * FROM authors WHERE id = $1',
+            [id]
+        );
+
+        if (result.rows.length === 0) {
+            return res.status(404).json({message: `Author with ID ${id} not found`,
+                code: 404});
+        }
+        res.status(200).json({ data: result.rows[0] });
+    } catch (err) {
+        console.error('Error fetching author:', err);
+        res.status(500).json({ message: 'Internal Server Error', code: 500 });
     }
-
-    const author = authors.find(a => a.id === id);
-
-    if (!author) {
-        const error: ApiError = {
-            message: `Author with ID ${id} not found`,
-            code: 404
-        };
-        return res.status(404).json(error);
-    }
-
-    res.status(200).json( { data: author} );
 });
 
 // POST /api/v1/authors — create a new author
-authorRouter.post('/', (req: Request, res: Response) => {
-  const body: CreateAuthorRequest = req.body;
+authorRouter.post('/', async (req: Request, res: Response) => {
+    const body: CreateAuthorRequest = req.body;
 
-  // Validate required fields
-  if (!body.name || !body.bio) {
-    const error: ApiError = {
-      message: "Missing required fields: name and bio are required",
-      code: 400,
-      details: `Received: name=${body.name ? 'present' : 'missing'}, bio=${body.bio ? 'present' : 'missing'}`
-    };
-    return res.status(400).json(error);
-  }
+    // Validate required fields
+    if (!body.name || !body.bio) {
+        return res.status(400).json({message: "Missing required fields: name and bio are required", code: 400});
+    }
 
-  const newAuthor: Author = {
-    id: nextId++,
-    name: body.name,
-    bio: body.bio,
-    created_at: new Date().toISOString()
-  };
+    try {
+        const result = await pool.query(
+            'INSERT INTO authors (name, bio) VALUES ($1, $2) RETURNING *',
+            [body.name, body.bio]
+        );
 
-  authors.push(newAuthor);
-  res.status(201).json({ data: newAuthor });
+        res.status(201).json({ data: result.rows[0] });
+    } catch (err) {
+        console.error('Error creating author:', err);
+        res.status(500).json({ message: 'Internal Server Error', code: 500 });
+    }
 });
 
 // PUT /api/v1/authors/:id — update an author
-authorRouter.put('/:id', (req: Request <{ id: string}>, res: Response) => {
-  const id = parseInt(req.params.id);
+authorRouter.put('/:id', async (req: Request<{ id: string }>, res: Response) => {
+    const id = parseInt(req.params.id);
 
-  if (isNaN(id)) {
-    const error: ApiError = {
-      message: "Invalid author ID — must be a number",
-      code: 400
-    };
-    return res.status(400).json(error);
-  }
+    if (isNaN(id)) {
+        return res.status(400).json({message: "Invalid author ID — must be a number", code: 400});
+    }
 
-  const authorIndex = authors.findIndex(a => a.id === id);
+    const body: UpdateAuthorRequest = req.body;
 
-  if (authorIndex === -1) {
-    const error: ApiError = {
-      message: `Author with ID ${id} not found`,
-      code: 404
-    };
-    return res.status(404).json(error);
-  }
+    try {
+        const result = await pool.query(
+            `UPDATE authors
+             SET name = COALESCE($1, name),
+                 bio = COALESCE($2, bio)
+             WHERE id = $3
+             RETURNING *`,
+            [body.name ?? null, body.bio ?? null, id]
+        );
 
-  const body: UpdateAuthorRequest = req.body;
+        if (result.rows.length === 0) {
+            return res.status(404).json({message: `Author with ID ${id} not found`, code: 404});
+        }
 
-  authors[authorIndex] = {
-    ...authors[authorIndex],
-    ...(body.name && { name: body.name }),
-    ...(body.bio && { bio: body.bio })
-  };
-
-  res.status(200).json({ data: authors[authorIndex] });
+        res.status(200).json({ data: result.rows[0] });
+    } catch (err) {
+        console.error('Error updating author:', err);
+        res.status(500).json({ message: 'Internal Server Error', code: 500 });
+    }
 });
 
 // DELETE /api/v1/authors/:id — delete an author
-authorRouter.delete('/:id', (req: Request <{ id: string}>, res: Response) => {
-  const id = parseInt(req.params.id);
+authorRouter.delete('/:id', async (req: Request<{ id: string }>, res: Response) => {
+    const id = parseInt(req.params.id);
 
-  if (isNaN(id)) {
-    const error: ApiError = {
-      message: "Invalid author ID — must be a number",
-      code: 400
-    };
-    return res.status(400).json(error);
-  }
+    if (isNaN(id)) {
+        return res.status(400).json({message: "Invalid author ID — must be a number", code: 400});
+    }
 
-  const authorIndex = authors.findIndex(a => a.id === id);
+    try {
+        const result = await pool.query(
+            'DELETE FROM authors WHERE id = $1 RETURNING id',
+            [id]
+        );
 
-  if (authorIndex === -1) {
-    const error: ApiError = {
-      message: `Author with ID ${id} not found`,
-      code: 404
-    };
-    return res.status(404).json(error);
-  }
+        if (result.rows.length === 0) {
+            return res.status(404).json({message: `Author with ID ${id} not found`, code: 404});
+        }
 
-  authors.splice(authorIndex, 1);
-  res.status(204).send();
+        res.status(204).send();
+    } catch (err) {
+        console.error('Error deleting author:', err);
+        res.status(500).json({ message: 'Internal Server Error', code: 500 });
+    }
 });

@@ -4,6 +4,7 @@ export interface Author {
     id: number;
     name: string;
     bio: string;
+    genres: string[];
     created_at: string;
 }
 
@@ -15,6 +16,7 @@ export interface Book {
     price: number;
     published_date?: string;
     description?: string;
+    metadata: Record<string, unknown>;
     created_at: string;
 }
 
@@ -65,21 +67,4 @@ export interface CreateInventoryRequest {
 export interface UpdateInventoryRequest {
   quantity?: number;
   warehouse_location?: string;
-}
-
-// ------ API Response and Wrappers ------
-
-export interface ApiError {
-    message: string;
-    code: number;
-    details?: string;
-}
-
-export interface ApiSuccess<T> {
-    data: T;
-}
-
-export interface ApiListResponse<T> {
-    data: T[];
-    count: number;
 }
