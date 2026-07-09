@@ -2,142 +2,133 @@
 
 import { Router, Request, Response } from 'express';
 import {
-  InventoryRecord,
   CreateInventoryRequest,
-  ApiError
+  UpdateInventoryRequest,
 } from '../types';
+
+import pool from '../db';
 
 export const inventoryRouter = Router();
 
-let inventory: InventoryRecord[] = [
-  {
-    id: 1,
-    book_id: 1,
-    quantity: 25,
-    warehouse_location: "Austin-A1",
-    updated_at: "2025-01-15T10:30:00Z"
-  },
-  {
-    id: 2,
-    book_id: 2,
-    quantity: 12,
-    warehouse_location: "Austin-B3",
-    updated_at: "2025-01-15T10:30:00Z"
-  },
-  {
-    id: 3,
-    book_id: 3,
-    quantity: 0,
-    warehouse_location: "Dallas-C2",
-    updated_at: "2025-01-15T10:30:00Z"
+
+// GET /api/v1/inventory — List All Inventory Records
+inventoryRouter.get('/', async (req: Request, res: Response) => {
+  try {
+    const result = await pool.query('SELECT * FROM inventory ORDER BY id');
+    res.status(200).json({
+      data: result.rows,
+      count: result.rows.length
+    })
+  } catch (err) {
+    console.error('Error fetching inventory records:', err);
+    res.status(500).json({ message: 'Internal Server Error', code: 500 });
   }
-];
-
-let nextId = 4;
-
-// GET /api/v1/inventory — list all records
-inventoryRouter.get('/', (req: Request, res: Response) => {
-  res.status(200).json({
-    data: inventory,
-    count: inventory.length
-  });
 });
 
-// GET /api/v1/inventory/:id — get a single record
-inventoryRouter.get('/:id', (req: Request<{ id: string}>, res: Response) => {
+// GET /api/v1/inventory/:id — Get a Single Inventory Record
+inventoryRouter.get('/:id', async (req: Request<{ id: string}>, res: Response) => {
   const id = parseInt(req.params.id);
-
   if (isNaN(id)) {
-    const error: ApiError = { message: "Invalid inventory ID", code: 400 };
-    return res.status(400).json(error);
+    return res.status(400).json({message: "Invalid Inventory Record ID", code: 400});
   }
 
-  const record = inventory.find(r => r.id === id);
-
-  if (!record) {
-    const error: ApiError = { message: `Inventory record with ID ${id} not found`, code: 404 };
-    return res.status(404).json(error);
+try {
+    const result = await pool.query('SELECT * FROM inventory WHERE id = $1', [id]);
+    if (result.rows.length === 0) {
+      return res.status(404).json({message: `Inventory Record with ID ${id} not found`, code: 404});
+    }
+    res.status(200).json({
+      data: result.rows[0]
+    });
+  } catch (err) {
+    console.error('Error fetching Inventory Records:', err);
+    res.status(500).json({message: 'Internal Server Error', code: 500});
   }
-
-  res.status(200).json({ data: record });
 });
 
-// POST /api/v1/inventory — create a new record
-inventoryRouter.post('/', (req: Request, res: Response) => {
+
+
+
+// POST /api/v1/inventory — Create a New Inventory Record
+inventoryRouter.post('/', async (req: Request, res: Response) => {
   const body: CreateInventoryRequest = req.body;
 
   if (!body.book_id || body.quantity === undefined || !body.warehouse_location) {
-    const error: ApiError = {
-      message: "Missing required fields: book_id, quantity, and warehouse_location are required",
+    return res.status(400).json({
+      message: "Missing required fields: Book ID, Title, and Warehouse Location are required",
       code: 400
-    };
-    return res.status(400).json(error);
+    });
   }
 
   if (typeof body.quantity !== 'number' || body.quantity < 0) {
-    const error: ApiError = {
+    return res.status(400).json({
       message: "Quantity must be a non-negative number",
       code: 400
-    };
-    return res.status(400).json(error);
+    });
   }
 
-  const newRecord: InventoryRecord = {
-    id: nextId++,
-    book_id: body.book_id,
-    quantity: body.quantity,
-    warehouse_location: body.warehouse_location,
-    updated_at: new Date().toISOString()
-  };
-
-  inventory.push(newRecord);
-  res.status(201).json({ data: newRecord });
+  try {
+    const result = await pool.query(
+      `INSERT INTO inventory (book_id, quantity, warehouse_location)
+      VALUES ($1, $2, $3)
+      RETURNING *`,
+      [body.book_id, body.quantity, body.warehouse_location]
+    );
+    res.status(201).json({data: result.rows[0] });
+  } catch (err) {
+    console.error('Error creating Inventory Record:', err);
+    res.status(500).json({message: 'Internal Server Error', code: 500});
+  }
 });
 
 // PUT /api/v1/inventory/:id — update a record
-inventoryRouter.put('/:id', (req: Request<{ id: string}>, res: Response) => {
+inventoryRouter.put('/:id', async (req: Request<{ id: string}>, res: Response) => {
   const id = parseInt(req.params.id);
 
   if (isNaN(id)) {
-    const error: ApiError = { message: "Invalid inventory ID", code: 400 };
-    return res.status(400).json(error);
+    return res.status(400).json({message: "Invalid Inventory Record ID", code: 400 });
+
   }
 
-  const recordIndex = inventory.findIndex(r => r.id === id);
+  const body: UpdateInventoryRequest = req.body;
 
-  if (recordIndex === -1) {
-    const error: ApiError = { message: `Inventory record with ID ${id} not found`, code: 404 };
-    return res.status(404).json(error);
+  try {
+    const result = await pool.query(
+      `UPDATE inventory
+      SET quantity = COALESCE($1, quantity),
+          warehouse_location = COALESCE($2, warehouse_location)
+      WHERE id = $3
+      RETURNING *`,
+      [body.quantity ?? null, body.warehouse_location ?? null, id]
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({message: `Inventory Record with ID ${id} not found`, code:404});
+    }
+    res.status(200).json({data: result.rows[0]});
+  } catch (err) {
+    console.error('Error updating Inventory Record:', err);
+    res.status(500).json({message: 'Internal Server Error', code: 500});
   }
-
-  const body = req.body;
-
-  inventory[recordIndex] = {
-    ...inventory[recordIndex],
-    ...(body.quantity !== undefined && { quantity: body.quantity }),
-    ...(body.warehouse_location && { warehouse_location: body.warehouse_location }),
-    updated_at: new Date().toISOString()
-  };
-
-  res.status(200).json({ data: inventory[recordIndex] });
 });
 
 // DELETE /api/v1/inventory/:id — delete a record
-inventoryRouter.delete('/:id', (req: Request<{ id: string}>, res: Response) => {
+inventoryRouter.delete('/:id', async (req: Request<{ id: string}>, res: Response) => {
   const id = parseInt(req.params.id);
 
   if (isNaN(id)) {
-    const error: ApiError = { message: "Invalid inventory ID", code: 400 };
-    return res.status(400).json(error);
+    return res.status(400).json({message: "Invalid Inventory Record ID", code: 400 });
   }
 
-  const recordIndex = inventory.findIndex(r => r.id === id);
-
-  if (recordIndex === -1) {
-    const error: ApiError = { message: `Inventory record with ID ${id} not found`, code: 404 };
-    return res.status(404).json(error);
+  try {
+    const result = await pool.query(
+      'DELETE FROM inventory WHERE id = $1 RETURNING id', [id]
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({message: `Inventory Record with ID ${id} not found`, code: 404});
+    }
+    res.status(204).send();
+  } catch (err) {
+    console.error('Error deleting Inventory Record:', err);
+    res.status(500).json({message: 'Internal Server Error', code: 500 });
   }
-
-  inventory.splice(recordIndex, 1);
-  res.status(204).send();
 });
