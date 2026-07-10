@@ -1,5 +1,6 @@
 import express from 'express';
 import dotenv from 'dotenv';
+import pool from './db';
 import { authorRouter } from './routes/authors';
 import { bookRouter } from './routes/books';
 import { inventoryRouter } from './routes/inventory';
@@ -13,11 +14,20 @@ const PORT = process.env.PORT || 3000;
 app.use(express.json());
 
 // Health Check
-app.get('/health', (req, res) => {
-    res.status(200).json({
-        status: 'healthy',
-        timestamp: new Date().toISOString()
-    });
+app.get('/health', async (req, res) => {
+    try {
+        await pool.query('SELECT 1');
+        res.status(200).json({
+            status: 'healthy',
+            timestamp: new Date().toISOString()
+        })
+    } catch (err) {
+        console.error('Health Check Failed:', err);
+        res.status(503).json({
+            status: 'unhealthy',
+            timestamp: new Date().toISOString()
+        });
+    }
 });
 
 // Routes
